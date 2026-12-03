@@ -1,0 +1,37 @@
+diff --git a/src/requests/cookies.py b/src/requests/cookies.py
+index f69d0cda..e50ed860 100644
+--- a/src/requests/cookies.py
++++ b/src/requests/cookies.py
+@@ -519,24 +519,17 @@ def morsel_to_cookie(morsel):
+ 
+ 
+ def cookiejar_from_dict(cookie_dict, cookiejar=None, overwrite=True):
+-    """Returns a CookieJar from a key/value dictionary.
+ 
+-    :param cookie_dict: Dict of key/values to insert into CookieJar.
+-    :param cookiejar: (optional) A cookiejar to add the cookies to.
+-    :param overwrite: (optional) If False, will not replace cookies
+-        already in the jar with new ones.
+-    :rtype: CookieJar
+-    """
+-    if cookiejar is None:
+-        cookiejar = RequestsCookieJar()
++    def create_cookie(name, value):
++        if cookiejar is None:
++            cookiejar = RequestsCookieJar()
+ 
+-    if cookie_dict is not None:
+-        names_from_jar = [cookie.name for cookie in cookiejar]
+-        for name in cookie_dict:
+-            if overwrite or (name not in names_from_jar):
+-                cookiejar.set_cookie(create_cookie(name, cookie_dict[name]))
++        if overwrite or (name not in [cookie.name for cookie in cookiejar]):
++            cookiejar.set_cookie(create_cookie(name, value))
+ 
+-    return cookiejar
++        return cookiejar
++
++    return create_cookie(cookie_dict, cookiejar, overwrite)
+ 
+ 
+ def merge_cookies(cookiejar, cookies):

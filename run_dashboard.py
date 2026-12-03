@@ -26,9 +26,16 @@ import sys
 from datetime import datetime, timezone
 
 import config
-from agents.prompts import read_function_source
+from agents.prompts import coverage_is_known, read_function_source
 from evaluation.evaluate import collect_methods
 from evaluation.expert import load_raters
+from evaluation.explanations import (
+    ADVANCED,
+    BASE,
+    HISTORY,
+    evidence_for,
+    explain_heuristic,
+)
 
 _NEIGHBOUR_RE = re.compile(
     r"### Result \d+ \(Score: (?P<score>[\d.]+), Distance: (?P<dist>[\d.]+)\)\s*\n"
@@ -43,7 +50,7 @@ _ITEM_FIELDS = (
     "duplicate_lines", "dead_code", "static_score", "static_rank", "callers",
     "test_references", "is_private", "func_commits", "func_fix_commits", "recent_commits",
     "defect_commits", "commit_authors", "last_modified_days", "function_coverage",
-    "test_coverage", "docstring",
+    "test_coverage", "docstring", "coverage_known", "code_churn", "recurring_bug_file",
 )
 
 
@@ -60,9 +67,16 @@ def build_payload(repo: str) -> dict:
     if not items:
         raise SystemExit(f"[error] {paths['items']} not found — run run_dataset.py first.")
 
+    history_items = _load(os.path.join(config.REPORTS_DIR, f"{repo}_history_ablation_items.json"), []) or []
+    history_by_id = {x["id"]: x for x in history_items}
+    items = [{**item, **{k: history_by_id[item["id"]][k] for k in
+               ("code_churn", "recurring_bug_file") if item["id"] in history_by_id
+               and k in history_by_id[item["id"]]}} for item in items]
+
     slim = []
     for item in items:
         record = {k: item.get(k) for k in _ITEM_FIELDS}
+        record["coverage_known"] = coverage_is_known(item)
         record["source"] = read_function_source(item)
         slim.append(record)
 
@@ -88,6 +102,19 @@ def build_payload(repo: str) -> dict:
             {"id": f"{m['file']}::{m['fn']}", "distance": float(m["dist"]), "score": float(m["score"])}
             for m in _NEIGHBOUR_RE.finditer(str(text))]
 
+    # Derive retrieval diagnostics from the retrieval file the rankings actually used,
+    # so the counts cannot drift from the experiment (the saved file only adds labels).
+    saved_diag = _load(os.path.join(config.DATA_DIR, f"{repo}_retrieval_diagnostics.json"), {}) or {}
+    counts = [len(v) for v in neighbours.values() if v]
+    retrieval_diagnostics = {
+        **{k: saved_diag[k] for k in ("embedding_model", "store", "scope") if k in saved_diag},
+        "queries": len(counts),
+        "neighbours_min": min(counts, default=0),
+        "neighbours_max": max(counts, default=0),
+        "neighbours_total": sum(counts),
+        "self_matches": sorted(i for i, ns in neighbours.items() if any(n["id"] == i for n in ns)),
+    }
+
     def run_info(results: list, name: str) -> dict:
         prov = _load(os.path.join(config.DATA_DIR, f"{repo}_{name}_provenance.json"), {}) or {}
         errors = [r for r in results if "error" in r]
@@ -112,12 +139,15 @@ def build_payload(repo: str) -> dict:
         "expertSample": _load(paths["expert_sample"], []),
         "raters": [{"rater": r["rater"], "count": len(r["scores"])} for r in raters],
         "methodScores": {name: m["scores"] for name, m in methods.items()},
+        "explanations": explain_heuristic(items),
+        "advancedExplanations": explain_heuristic(items, BASE + HISTORY + ADVANCED),
+        "evidence": {x["id"]: evidence_for(x) for x in items},
+        "historyAblation": _load(os.path.join(config.REPORTS_DIR, f"{repo}_history_ablation.json"), {}),
         "neighbours": neighbours,
         "runs": {"llm": run_info(llm, "llm_rankings"),
                  "llm_nocontext": run_info(llm_nc, "llm_rankings_nocontext")},
         "readiness": _load(os.path.join(config.DATA_DIR, "readiness.json"), {}) or {},
-        "retrievalDiagnostics": _load(
-            os.path.join(config.DATA_DIR, f"{repo}_retrieval_diagnostics.json"), {}) or {},
+        "retrievalDiagnostics": retrieval_diagnostics,
         "testBaseline": {k: baseline.get(k) for k in
                          ("passed", "failed", "errors", "failed_ids", "duration_s")} if baseline else {},
     }

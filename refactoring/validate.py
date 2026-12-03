@@ -24,6 +24,19 @@ from dataset.function_index import iter_python_files
 from enricher.function_history import canonical_path
 
 _SUMMARY_RE = re.compile(r"(\d+) (passed|failed|errors?|skipped|xfailed|xpassed)")
+# A parametrised test id whose parameter is an absolute path, e.g. "[C:/repo/tests/a.py]".
+_ABS_PATH_PARAM_RE = re.compile(r"\[((?:[A-Za-z]:[\\/]|/)[^\[\]]*)\]$")
+
+
+def normalise_test_id(identity: str) -> str:
+    """Drop machine-specific absolute paths from parametrised test ids.
+
+    Some suites parametrise over ``__file__``-style paths, so the id differs between the
+    baseline checkout and a refactoring worktree (or after the project is moved).  Only the
+    basename is kept so the same test compares equal across locations.
+    """
+    return _ABS_PATH_PARAM_RE.sub(
+        lambda m: "[<abs>/" + re.split(r"[\\/]+", m.group(1).rstrip("\\/"))[-1] + "]", identity)
 
 
 def run_tests(worktree: str, test_python: str, src_root: str, tests_subdir: str,
@@ -60,7 +73,7 @@ def run_tests(worktree: str, test_python: str, src_root: str, tests_subdir: str,
         counts = {"passed": 0, "failed": 0, "errors": 0}
         failing = []
         for case in cases:
-            identity = case.get("classname", "") + "::" + case.get("name", "")
+            identity = normalise_test_id(case.get("classname", "") + "::" + case.get("name", ""))
             collected_ids.append(identity)
             if case.find("error") is not None:
                 counts["errors"] += 1
@@ -97,13 +110,16 @@ def ruff_findings(path: str) -> int:
 
 def tests_preserved(baseline: dict, current: dict) -> bool:
     """Reject crashes, collection loss, skipped prior passes and new failures."""
+    def ids(run: dict, key: str) -> set[str]:
+        return {normalise_test_id(i) for i in run.get(key, [])}
+
     return bool(
         baseline.get("report_valid") and current.get("report_valid")
         and baseline.get("returncode") in (0, 1) and current.get("returncode") in (0, 1)
         and baseline.get("passed", 0) > 0 and current.get("errors", 0) == 0
-        and set(baseline.get("passed_ids", [])) <= set(current.get("passed_ids", []))
-        and set(baseline.get("collected_ids", [])) <= set(current.get("collected_ids", []))
-        and not (set(current.get("failed_ids", [])) - set(baseline.get("failed_ids", [])))
+        and ids(baseline, "passed_ids") <= ids(current, "passed_ids")
+        and ids(baseline, "collected_ids") <= ids(current, "collected_ids")
+        and not (ids(current, "failed_ids") - ids(baseline, "failed_ids"))
     )
 
 

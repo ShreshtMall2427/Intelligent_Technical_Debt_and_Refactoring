@@ -1,0 +1,22 @@
+{
+  "id": "requests/api.py::patch",
+  "function": "patch",
+  "file": "requests/api.py",
+  "branch": "ai-refactoring/patch",
+  "llm_rank": 1,
+  "priority": "HIGH",
+  "recommendation": "Extract a separate function to handle the request body",
+  "before": {
+    "complexity_target": 1,
+    "ruff_findings": 0,
+    "duplicate_lines": 24
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "error": "LLM error: Ollama local LLM request failed (APITimeoutError: Request timed out.). Check that Ollama is running and model 'codellama:latest' is available."
+    }
+  ],
+  "success": false,
+  "commit": "72eccc8dd8b7c272e520f22b0256386c80864e94"
+}

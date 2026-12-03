@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: techdebt-config
+  namespace: techdebt
+data:
+  TECHDEBT_REPO: "requests"
+  TECHDEBT_AS_OF: "2024-01-01"
+  TECHDEBT_HISTORY_SINCE: "2019-01-01"
+  TECHDEBT_LLM_EFFORT: "medium"
+  HF_HOME: "/home/app/.cache/huggingface"

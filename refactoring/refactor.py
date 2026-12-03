@@ -26,6 +26,7 @@ from typing import Any
 
 from agents.agents import refactor_code_agent
 from agents.prompts import read_function_source, render_item
+from evaluation.explanations import explain_heuristic
 from llm.client import LLMClient, LLMError
 from refactoring.code_utils import (PatchError, block_complexity, function_complexity,
                                     function_names_in_block, replace_function)
@@ -46,15 +47,48 @@ def slugify(qualname: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", qualname.lower()).strip("-")
 
 
-def select_items(items: list[dict], rankings: list[dict], top_n: int) -> list[dict]:
-    """Top-N by LLM rank, preferring HIGH priority and skipping 'no_action'."""
-    by_id = {x["id"]: x for x in items}
-    ranked = [r for r in rankings if "error" not in r and r["id"] in by_id
+def select_items(items: list[dict], rankings: list[dict] | None, top_n: int,
+                 by: str = "llm", min_complexity: int = 0) -> list[dict]:
+    """Choose the top-N items to refactor.
+
+    ``by="llm"``: top-N by LLM rank, preferring HIGH priority and skipping 'no_action'.
+    ``by="heuristic"``: top-N by the context heuristic (no LLM ranking needed); each item
+    gets a synthetic extract-method recommendation built from its strongest factors.
+
+    The gate only accepts a patch that lowers the function's cyclomatic complexity, so
+    functions below *min_complexity* are skipped: a CC-1 function can never pass.
+    """
+    eligible = {x["id"]: x for x in items if x.get("complexity", 0) >= min_complexity}
+    if by == "heuristic":
+        explained = explain_heuristic(items)
+        order = sorted(eligible, key=lambda i: (-explained[i]["score"], i))[:top_n]
+        return [{**eligible[i], "recommendation": heuristic_recommendation(
+                    eligible[i], explained[i], rank)} for rank, i in enumerate(order, 1)]
+    if by != "llm":
+        raise ValueError(f"unknown selection method: {by}")
+    ranked = [r for r in (rankings or []) if "error" not in r and r["id"] in eligible
               and r.get("refactoring_type") != "no_action"]
     ranked.sort(key=lambda r: r["llm_rank"])
     high = [r for r in ranked if r["priority"] == "HIGH"]
     chosen = (high + [r for r in ranked if r not in high])[:top_n]
-    return [{**by_id[r["id"]], "recommendation": r} for r in chosen]
+    return [{**eligible[r["id"]], "recommendation": r} for r in chosen]
+
+
+def heuristic_recommendation(item: dict, explanation: dict, rank: int) -> dict:
+    """A Phase 4-shaped recommendation for an item chosen by the context heuristic."""
+    factors = sorted((f for f in explanation["factors"] if f.get("available")),
+                     key=lambda f: -f["contribution"])[:3]
+    why = ", ".join(f["feature"].replace("_", " ") for f in factors) or "static debt signals"
+    return {
+        "id": item["id"], "llm_rank": rank, "priority": "HIGH",
+        "priority_score": round(100 * explanation["score"]), "selected_by": "context_heuristic",
+        "reason": (f"Ranked #{rank} by the context heuristic (strongest signals: {why}); "
+                   f"cyclomatic complexity {item['complexity']}, {item['loc']} LOC."),
+        "action": (f"Reduce the cyclomatic complexity of `{item['function']}` by extracting "
+                   "cohesive private helper functions. Keep its signature, behaviour, "
+                   "exceptions and side effects exactly the same."),
+        "refactoring_type": "extract_method",
+    }
 
 
 def prepare_worktree(git_repo: str, snapshot_sha: str, branch: str, path: str) -> None:
@@ -142,6 +176,8 @@ def refactor_item(
         "branch": branch, "llm_rank": item["recommendation"]["llm_rank"],
         "priority": item["recommendation"]["priority"],
         "recommendation": item["recommendation"]["action"],
+        "reason": item["recommendation"].get("reason", ""),
+        "selected_by": item["recommendation"].get("selected_by", "llm"),
         "before": before, "attempts": [], "success": False,
     }
     feedback: list[str] = []

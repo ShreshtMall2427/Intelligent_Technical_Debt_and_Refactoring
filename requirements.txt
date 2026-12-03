@@ -18,8 +18,6 @@ openai==2.24.0
 jsonschema==4.23.0
 python-dotenv==1.2.2
 pydantic==2.12.5
-# Phase 5 — evaluation + dashboard
+# Phase 5 — evaluation (the dashboard is static HTML: no extra packages)
 scipy==1.16.1
-pandas==2.2.3
-plotly==6.6.0
-streamlit==1.50.0
+psutil>=5.9,<8

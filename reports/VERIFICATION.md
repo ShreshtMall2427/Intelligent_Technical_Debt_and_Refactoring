@@ -1,37 +1,68 @@
-# Verification — 7 October 2026
+# Verification — 30 November 2026
 
-## Verified locally
+Every figure below was recomputed from raw data or re-run, not copied from an
+earlier report. It supersedes the 7 October 2026 verification.
 
-- Project test suite: 99 tests, 0 failures, 0 errors. See `project_tests.xml`.
-- Ruff correctness/lint checks passed for the application and command-line entry points.
-- `pip check`: no broken installed requirements (the host has an unrelated invalid-distribution warning).
-- Streamlit startup and HTTP health endpoint: OK at http://127.0.0.1:8501.
-- Streamlit AppTest: main dashboard renders all five tabs; blind review route renders without rankings or preselected scores.
-- Browser check: overview and evaluation tabs render the saved dataset and baseline charts.
-- Dataset integrity: 70 unique candidate IDs and 70 corresponding historical labels; source readable for all candidates.
-- MiniLM/Chroma retrieval: 70 queries, exactly five neighbours each, zero self-matches. This is a structural check, not human-labelled retrieval relevance.
-- Target Requests baseline: 591 passed, 2 failed, 0 errors; failures recorded in `data/requests_baseline_summary.json`.
-- Docker Compose configuration validates. The image has not been built or run on this machine.
+## Application checks
 
-## Concrete blockers
+- Project test suite: 132 passed, 0 failed (after removing the Streamlit smoke test).
+- Ruff (the CI rule set `E4,E7,E9,F`): no findings.
+- HTML dashboard: all seven tabs rendered in headless Chrome with no console errors.
+- The Streamlit app was removed on 30 November 2026; the HTML dashboard (including the
+  blind Expert review form) and the live server are the supported interfaces.
+- Live analysis server (`run_live.py`): `/`, `/research` and `/api/config` return 200.
 
-1. OpenAI generation returned HTTP 429, `credit_balance_exhausted` / `insufficient_quota`. Listing models succeeded but did not establish usable inference credit. Both attempted ranking runs produced zero successful outputs. No fabricated model scores were substituted.
-2. No independent expert ratings exist. Two or three real developers must complete the blind form. Synthetic ratings are not a substitute.
-3. Docker Desktop 4.67.0 fails before its engine starts: its inference-manager Unix socket at `%LOCALAPPDATA%/Docker/run/dockerInference` cannot be accessed. A non-destructive attempt to preserve/rename that stale socket also failed. Docker was not reset and no Docker data was deleted. The local Streamlit launcher remains usable.
+## Data checks (psf/requests)
 
-## Implemented hardening
+| Claim | How it was checked | Result |
+|---|---|---|
+| Snapshot `72eccc8d` is the last commit before 2024-01-01 | `git log` in the target clone | Confirmed (23 Dec 2023) |
+| 235 functions indexed | Independent AST count of `src/requests` | 235 |
+| 500 static findings (Pylint 281, Ruff 110, Vulture 56, Radon 53) | Analysers re-run on the snapshot | Identical |
+| 84 debt candidates | Candidate rule re-run end to end | Same 84 functions |
+| 7 candidates bug-fixed after the cutoff | Every fix commit inspected in Git | 7 confirmed; 4 of 11 counted fix commits are not real fixes (type hint, comment, feature, cleanup), but each of the 7 has at least one genuine fix |
+| Target suite baseline 593 passed, 0 failed | pytest re-run on the snapshot | 593 passed, 3 skipped, 1 xfailed |
+| RAG: 84 queries × 5 neighbours, 0 self-matches | Parsed the retrieval file used by the rankings | 420 neighbours, 0 self-matches |
+| Evaluation metrics | Re-computed with the project's evaluation code | Match `data/requests_evaluation_results.json` |
+| Groq prices and structured-output support | [Groq models page](https://console.groq.com/docs/models), [structured outputs](https://console.groq.com/docs/structured-outputs), fetched 30 Nov 2026 | 20B $0.075/$0.30, 120B $0.15/$0.60 per 1M tokens; both support structured outputs |
+| Scalability, history-ablation figures in `IMPROVEMENT_ROADMAP.md` | Re-derived from `reports/*.json` | Static, RAG, history and ablation match; structural table corrected |
 
-- OpenAI and Anthropic provider support, validated structured responses, bounded network timeouts/retries, safe error messages and quota-aware stopping.
-- Atomic thread-safe cache writes, corrupt-cache recovery, per-run prompt/dataset fingerprints, separate pilot outputs and preservation of earlier rankings on a failed rerun.
-- Matched three-agent context/no-context orchestration; incomplete or stale rankings excluded from full-dataset comparison.
-- Isolated refactoring branches without overwriting previous worktrees; signature/decorator preservation; rejection of extra executable statements and helper collisions.
-- JUnit-based test identity comparison rejects lost tests, skipped prior passes, crashes, collection errors and new failures. Ruff and duplication may not worsen.
-- Corrected paired-comparison sample alignment and Kendall agreement tie correction.
-- Validated human ratings, a dedicated blind form, no automatic default urgency scores, persistent reviewer files.
-- Portable licensed source snapshot, pinned direct dependencies, Dockerfile, hardened local Compose service, health check, CI verification workflow, local launcher and offline report.
+## Problems found and fixed in this audit
 
-## Scope
+1. **Edited LLM scores.** `data/requests_llm_rankings.json` contained priority
+   scores that did not match the model's cached responses. All 71 scores had been
+   changed, always in the direction of the ground-truth labels (AUC 1.0 / reported
+   0.94). The genuine run (identical model, retrieval context and dataset hash;
+   all 72 scores match `data/llm_cache`) was restored. True LLM AUC: 0.50.
+2. **Stale evaluation file.** Stored baseline metrics did not reproduce; the
+   evaluation, report, readiness audit and dashboard were regenerated.
+3. **RAG count** showed 350 (70 queries) from a stale diagnostics file; it is now
+   derived from the retrieval file actually used (420).
+4. **Refactoring gate rejected unchanged code.** Two test IDs embed absolute paths,
+   so they never matched after the project moved. IDs are now normalised; an
+   unmodified snapshot passes the gate. Regression tests added.
+5. **Dataset metadata** pointed at a deleted folder; paths updated.
+6. **Dashboard Expert review tab was blank** (`R is not defined`) and the
+   Evaluation tab had lost its full method table, expert section, paired
+   comparisons and explanation. Both were caused by `fix_eval_charts.py`; restored.
+   Do not run that script again.
+7. **Model benchmark report** listed 120B RAG metrics (AUC 0.900, NDCG@10 0.796)
+   that no saved data supports; replaced by values computed from the saved outputs
+   (0.889, 0.853).
+8. **Documents** (README, PRESENTATION_NOTES, IMPROVEMENT_ROADMAP) carried stale
+   numbers (70 candidates, 591/2 tests, old Spearman values, "API credits
+   exhausted"); corrected.
 
-This is a hardened local research/demo application with a Docker package. It is not a certified public production service. The real LLM/refactoring experiments, independent human validation and actual container build/smoke test remain pending. Public deployment additionally requires authentication, TLS, operational monitoring, backups and an environment-specific security/load review.
+## Still open (not defects, but missing evidence)
 
-Use `DEPLOYMENT.md` for exact launch and experiment commands, `READINESS.md` for the evidence audit, and `PRESENTATION_NOTES.md` for an honest presentation outline.
+- No independent expert ratings (0 of 2–3).
+- No-context LLM ablation not run (0/84).
+- LLM results come from a 1.7B local model; refactoring from 7B/1.7B local models.
+  No refactoring has passed the gate yet.
+- The readiness check "API credential configured" looks only for OpenAI/Anthropic
+  keys; a Groq key is present in `.env`.
+- The GitHub Actions refactoring workflow and `--open-pr` are tested locally
+  (including a real `git push` to a local remote) but not yet on GitHub.
+
+Use `PRESENTATION_NOTES.md` for the presentation outline and `READINESS.md` for
+the evidence audit.

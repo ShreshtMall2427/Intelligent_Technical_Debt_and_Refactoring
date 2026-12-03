@@ -1,55 +1,96 @@
 # Presentation guide
 
-## Explain the research question
+Every number below was re-derived from the saved data on 30 November 2026
+(see `reports/VERIFICATION.md`). If you re-run an experiment, re-check them.
 
-Can repository context and retrieval help an LLM prioritise technical debt more
-effectively than static analysis alone? Static complexity measures code structure;
-repository context adds usage, changes, historical fixes and coverage.
+## 1. Research question
 
-## Demonstrate what is implemented
+Can an LLM, given static-analysis results plus repository context (call graph,
+Git history, coverage) retrieved with RAG, prioritise technical debt better
+than static analysis alone, and can it produce refactorings that pass a CI gate?
 
-1. Open the app at http://127.0.0.1:8501 or the offline HTML in `reports`.
-2. Overview: Requests snapshot `72eccc8d`, cutoff 2024-01-01, 235 indexed
-   functions, 500 tool findings, 70 candidate debt functions.
-3. Rankings: inspect a function, its source, complexity, callers and coverage.
-4. Evaluation: compare static composite, raw complexity and context heuristic.
-   Precision@10 is 0.40, 0.40 and 0.30 respectively. Change-history Spearman
-   correlation is 0.386, 0.484 and 0.392. Seven candidates have post-cutoff fixes.
-5. Explain the implemented LLM chain: analysis → priority → refactoring advice.
-   MiniLM embeddings and Chroma retrieval provide five neighbouring debt items.
-6. Show the blind expert form at `/?review=1`. Two or three developers should
-   rate the same 30 functions independently before seeing model rankings.
-7. Explain the refactoring gate: isolated Git worktree, preserved signatures,
-   tests compared with baseline, lower target complexity, no increase in Ruff
-   findings or duplicated lines. Rejected attempts retain diagnostic evidence.
+## 2. Setup
 
-## Be precise about results
+- Target: `psf/requests`, frozen at commit `72eccc8d` (23 Dec 2023), the last
+  commit before the 1 Jan 2024 cutoff. Context comes from history since 2019-01-01.
+- Ground truth: bug-fix commits after the cutoff (2024-01-01 → 2026-10-06). The
+  rankers never see this file.
+- Static analysis: 500 findings (Pylint 281, Ruff 110, Vulture 56, Radon 53)
+  over 235 functions. 84 functions carry at least one debt signal (the candidates).
+- 7 of the 84 candidates were bug-fixed after the cutoff; 28 were changed at all.
+- RAG: all-MiniLM-L6-v2 embeddings in ChromaDB; 84 queries × 5 neighbours = 420
+  neighbours, 0 self-matches.
 
-The baseline evaluation is measured. The RAG index ran. The LLM API returned
-`credit_balance_exhausted`; both experiment files contain failures, not model
-rankings. No actual LLM refactoring experiment has completed. Do not present
-target numbers from the roadmap as observations or claim LLM superiority.
+## 3. Demo order
 
-The unmodified target suite produced 591 passes, 2 failures, 3 skips and 1
-expected failure in this Windows environment. These are target-library results,
-separate from the project's own automated tests. See `reports/project_tests.xml`
-and `reports/VERIFICATION.md` for the application verification.
+1. Offline dashboard `reports/requests_dashboard.html` (double-click it, or run
+   `./start-demo.ps1`; no server needed).
+2. Overview → Method (pipeline diagram) → Priorities (open one function: code,
+   metrics, heuristic contributions, RAG neighbours) → Evaluation → Refactoring.
+3. Live analysis of any repository: `python run_live.py` → http://127.0.0.1:8600.
 
-## Limitations to discuss
+## 4. Results: prioritisation
 
-- A single mature Python repository and only seven future-defect positives.
-- Commit-message heuristics are imperfect labels, not independent expert truth.
-- Call counts are static approximations; dynamic Python calls may be missed.
-- Future commits are withheld from prompts, but pretrained-model familiarity
-  with this public repository cannot be ruled out.
-- Expert evaluation, real LLM comparison, and measured refactoring success
-  remain pending. Lower function complexity alone does not prove better design;
-  report complexity of extracted helpers too.
+**Baselines on all 84 candidates (7 positives):**
 
-## Next run
+| Method | Precision@10 | ROC-AUC | Spearman ρ vs later changes |
+|---|---:|---:|---:|
+| Static analysis (composite) | 0.40 | 0.852 | 0.423 |
+| Complexity only | 0.40 | 0.843 | 0.520 |
+| Context heuristic (no LLM) | 0.30 | 0.896 | 0.412 |
+| Context heuristic, no Git history | 0.20 | 0.835 | 0.362 |
 
-Configure a funded provider key in `.env`, then run the command in `DEPLOYMENT.md`.
-Both experimental arms use the same model and chain, so the context toggle is
-the intended difference. Results, prompt hashes and retrieval evidence are saved.
-Collect actual human ratings, refresh the evaluation, and report failures as
-well as successes. The Docker package has a local-only deployment scope.
+**With the LLM: matched comparison on the 72 functions the LLM ranked (5 positives):**
+
+| Method | Precision@10 | ROC-AUC | Spearman ρ vs later changes |
+|---|---:|---:|---:|
+| Static analysis (composite) | 0.30 | 0.818 | 0.389 |
+| Complexity only | 0.30 | 0.810 | 0.504 |
+| Context heuristic | 0.30 | **0.913** | 0.414 |
+| LLM + RAG (`ollama/smollm2:1.7b`, 3-agent chain) | 0.10 | 0.500 | 0.106 |
+
+- The LLM ranked 72 of 84 functions; 12 failed with invalid JSON.
+- An AUC of 0.50 is what a random order scores. The LLM's ρ is significantly
+  lower than complexity-only (Δρ −0.398, 95% CI [−0.661, −0.104]) and the context
+  heuristic (Δρ −0.309, [−0.567, −0.038]); vs. the static score the difference
+  (−0.283, [−0.570, 0.008]) is not significant.
+- The no-context LLM ablation has not been run (0/84), so "context helps the LLM"
+  cannot be tested yet.
+- **Honest answer today:** with this small local model, no. Repository context
+  does help, but through the simple heuristic (best AUC 0.913), not the LLM.
+
+**Larger models (30-item Groq pilot, one repeat, exploratory):** without context,
+on 23 shared items, GPT-OSS 20B scored AUC 0.925 and GPT-OSS 120B 0.900. With RAG,
+120B ranked all 30 items: AUC 0.889, NDCG@10 0.853. The 20B RAG arm hit rate
+limits on all 30 calls. Too small to declare a winner, but far above the 1.7B model.
+
+## 5. Results: refactoring
+
+- Gate: separate Git worktree per function; all 593 baseline tests must still
+  pass; the function's cyclomatic complexity must drop; Ruff findings and
+  duplicated lines must not increase. Up to 2 attempts with failure feedback.
+- Baseline target suite: 593 passed, 0 failed, 3 skipped, 1 expected failure.
+- Shown run (`ollama/codellama`, 7B): 0 of 5 passed. 4 calls timed out; the 2
+  patches that applied broke 176 and 300 tests.
+- Earlier run (`ollama/smollm2:1.7b`): 0 of 5 passed. One patch kept all 593 tests
+  but did not lower complexity (its target already had complexity 1).
+- The pipeline is complete end to end (including `--open-pr` and a GitHub Actions
+  workflow); what is missing is a model capable of safe refactorings.
+
+## 6. Limitations to say out loud
+
+- One repository and only 7 (or 5 in the matched set) positive labels: one
+  function moves Precision@10 by 0.1; confidence intervals are wide.
+- Bug-fix labels come from commit-message keywords; some are wrong (e.g. a
+  type-hint change and a comment-only change are counted as fixes).
+- No independent expert ratings yet (0 of the 2–3 needed; the 30-function blind
+  form is ready in the dashboard's Expert review tab).
+- Pretrained models may have seen the public `requests` code.
+- The context heuristic uses equal weights; it is a sanity baseline, not a tuned model.
+
+## 7. Next steps
+
+1. Re-run prioritisation with a capable model (e.g. Groq GPT-OSS 120B) for both
+   the RAG and no-context arms.
+2. Re-run refactoring with `--select-by heuristic --min-complexity 6` and that model.
+3. Collect 2–3 independent expert ratings, then `python run_pipeline.py --reports-only`.

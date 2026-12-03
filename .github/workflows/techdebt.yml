@@ -38,7 +38,7 @@ jobs:
       - name: Build and smoke test presentation container
         run: |
           docker compose up --build -d --wait --wait-timeout 180
-          curl --fail http://127.0.0.1:8501/_stcore/health
+          curl --fail http://127.0.0.1:8080/requests_dashboard.html
       - name: Stop presentation container
         if: always()
         run: docker compose down

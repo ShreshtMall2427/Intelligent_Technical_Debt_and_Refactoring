@@ -6,7 +6,7 @@ Usage:
     # 1. Draw the stratified item sample that human raters will score
     python run_evaluation.py --make-expert-sample
 
-    # 2. Raters score the sample in the dashboard (streamlit run dashboard/app.py)
+    # 2. Raters score the sample in the HTML dashboard's Expert review tab
     #    -> evaluation/expert_rankings/<rater>.json
 
     # 3. Compute all metrics and write the report
@@ -27,10 +27,24 @@ import hashlib
 from pathlib import Path
 from datetime import datetime, timezone
 
+import numpy as np
 import config
-from evaluation.evaluate import (METHOD_LABELS, collect_methods, evaluate_against_defects,
+
+
+class _NumpySafeEncoder(json.JSONEncoder):
+    """Handle numpy scalar types that stdlib json cannot serialise."""
+    def default(self, o):
+        if isinstance(o, (np.bool_, np.generic)):
+            if isinstance(o, np.bool_):
+                return bool(o)
+            if isinstance(o, np.integer):
+                return int(o)
+            if isinstance(o, np.floating):
+                return float(o)
+        return super().default(o)
+from evaluation.evaluate import (METHOD_LABELS, collect_methods, evaluate_against_defects,  # noqa: E402
                                  evaluate_against_experts, paired_difference)
-from evaluation.expert import agreement, consensus, load_raters, make_expert_sample
+from evaluation.expert import agreement, consensus, load_raters, make_expert_sample  # noqa: E402
 
 
 def _load(path: str, default=None):
@@ -80,9 +94,16 @@ def _research_statement(results: dict, refactoring: dict | None) -> str:
     if refactoring and refactoring.get("summary"):
         s = refactoring["summary"]
         statement += (
-            f" LLM-generated refactoring patches pass CI validation at a rate of "
-            f"{s['success_rate'] * 100:.0f}%, with an average cyclomatic complexity reduction "
-            f"of {_fmt(s['mean_complexity_reduction_target'])} points per refactored function.")
+            f" LLM-generated refactorings ({refactoring.get('model', 'unknown model')}) passed "
+            f"the CI gate for {s['succeeded']} of {s['attempted']} functions "
+            f"({s['success_rate'] * 100:.0f}%).")
+        if s.get("applied"):
+            statement += (
+                f" Of the {s['applied']} patches that could be applied and tested, "
+                f"{s['test_pass_rate'] * s['attempted']:.0f} kept every previously passing test; "
+                f"their mean complexity reduction was {_fmt(s['mean_complexity_reduction_target'])} "
+                f"for the target function and {_fmt(s['mean_complexity_reduction_block'])} "
+                f"including new helpers.")
     return statement
 
 
@@ -99,6 +120,8 @@ def write_report(path: str, repo: str, meta: dict, results: dict,
         f"- Candidate debt items: {d['n_items']} functions; {d['n_positive']} received a "
         f"bug-fix commit after the cutoff.",
         f"- Methods compared: {', '.join(METHOD_LABELS.get(m, m) for m in results['methods'])}.",
+        f"- LLM used for prioritisation: {results.get('llm_model') or 'none (no successful run)'}"
+        f"; refactoring model: {(refactoring or {}).get('model') or 'none'}.",
         "## 1. Against expert rankings",
     ]
     if results.get("excluded_experiments"):
@@ -127,10 +150,11 @@ def write_report(path: str, repo: str, meta: dict, results: dict,
         "## 4. Paired comparisons (bootstrap 95% CI of Δρ)",
     ]
     if results.get("paired"):
-        parts.append("| Comparison | Ground truth | Δρ | 95% CI | Significant |\n|---|---|---|---|---|")
-        for row in results["paired"]:
-            parts.append(f"| {row['comparison']} | {row['truth']} | {_fmt(row['delta_spearman'])} "
-                         f"| {_fmt(row['ci95'])} | {'yes' if row['significant'] else 'no'} |")
+        rows = ["| Comparison | Ground truth | Δρ | 95% CI | Significant |", "|---|---|---|---|---|"]
+        rows += [f"| {row['comparison']} | {row['truth']} | {_fmt(row['delta_spearman'])} "
+                 f"| {_fmt(row['ci95'])} | {'yes' if row['significant'] else 'no'} |"
+                 for row in results["paired"]]
+        parts.append("\n".join(rows))
     else:
         parts.append("_Run Phase 4 (run_prioritisation.py) to add the LLM methods._")
     if refactoring and refactoring.get("summary"):
@@ -194,16 +218,19 @@ def main() -> int:
 
     ground_truth = _load(paths["ground_truth"], {})
     meta = _load(paths["meta"], {})
-    ids = {x["id"] for x in items}
     exclusions = []
     def complete_ranking(key):
         rows = _load(paths[key], [])
         good = [r for r in rows if "llm_rank" in r and "error" not in r]
         provenance = _load(paths[key].replace(".json", "_provenance.json"), {})
         digest = hashlib.sha256(Path(paths["items"]).read_bytes()).hexdigest()
-        if len(good) != len(items) or {r['id'] for r in good} != ids:
-            exclusions.append(f"{key}: {len(good)}/{len(items)} successful items; excluded from full-dataset comparison")
+        if not good:
+            exclusions.append(f"{key}: no successful items; excluded")
             return None
+        if len(good) < len(items):
+            n_err = len(items) - len(good)
+            exclusions.append(f"{key}: {len(good)}/{len(items)} successful items "
+                              f"({n_err} errors); using partial results")
         if provenance and provenance.get('dataset_sha256') != digest:
             exclusions.append(f"{key}: dataset fingerprint changed; rerun this experiment")
             return None
@@ -224,6 +251,7 @@ def main() -> int:
         "generated": datetime.now(tz=timezone.utc).isoformat(timespec="seconds"),
         "methods": list(methods),
         "excluded_experiments": exclusions,
+        "llm_model": ", ".join(sorted({str(r.get("model")) for r in with_context or []})) or None,
         "defects": evaluate_against_defects(methods, ground_truth, config.PRECISION_KS),
     }
 
@@ -236,7 +264,8 @@ def main() -> int:
     changes = {i: float(g["future_commits"]) for i, g in ground_truth.items()}
     paired = []
     for a, b in (("llm", "static_score"), ("llm", "complexity"), ("llm", "llm_nocontext"),
-                 ("llm", "context_heuristic")):
+                 ("llm", "context_heuristic"), ("context_heuristic", "context_no_history"),
+                 ("context_advanced", "context_heuristic")):
         if a in methods and b in methods:
             for truth_name, truth in (("experts", expert_scores), ("changes", changes)):
                 if len(truth) >= 3:
@@ -247,7 +276,7 @@ def main() -> int:
         print(f"[eval] {note}")
 
     with open(paths["evaluation"], "w", encoding="utf-8") as fh:
-        json.dump(results, fh, indent=2)
+        json.dump(results, fh, indent=2, cls=_NumpySafeEncoder)
     report = os.path.join(config.REPORTS_DIR, f"{args.repo_name}_evaluation_report.md")
     write_report(report, args.repo_name, meta, results, _load(paths["refactoring"]))
 

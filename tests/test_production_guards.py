@@ -121,17 +121,3 @@ def test_openai_response_validation_cache_and_refusal(tmp_path, monkeypatch):
     monkeypatch.setattr(client._client.chat.completions, 'create', refuse)
     with pytest.raises(LLMError):
         client.complete_json('s', 'other prompt', schema)
-
-
-def test_dashboard_and_blind_review_smoke():
-    from streamlit.testing.v1 import AppTest
-
-    app = AppTest.from_file('dashboard/app.py').run(timeout=30)
-    assert not app.exception
-    assert len(app.tabs) == 5
-    review = AppTest.from_file('dashboard/app.py')
-    review.query_params['review'] = '1'
-    review.run(timeout=30)
-    assert not review.exception
-    assert len(review.tabs) == 0
-    assert all(widget.value is None for widget in review.selectbox if widget.label.startswith('Urgency'))

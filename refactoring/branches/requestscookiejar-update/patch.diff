@@ -1,0 +1,19 @@
+diff --git a/src/requests/cookies.py b/src/requests/cookies.py
+index f69d0cda..a8140b42 100644
+--- a/src/requests/cookies.py
++++ b/src/requests/cookies.py
+@@ -357,9 +357,13 @@ class RequestsCookieJar(cookielib.CookieJar, MutableMapping):
+ 
+     def update(self, other):
+         """Updates this jar with cookies from another CookieJar or dict-like"""
++        self._merge_cookies(other)
++
++    @staticmethod
++    def _merge_cookies(jar, other):
+         if isinstance(other, cookielib.CookieJar):
+             for cookie in other:
+-                self.set_cookie(copy.copy(cookie))
++                jar.set_cookie(copy.copy(cookie))
+         else:
+             super().update(other)
+ 

@@ -1,0 +1,27 @@
+{
+  "id": "requests/auth.py::HTTPDigestAuth.handle_401",
+  "function": "HTTPDigestAuth.handle_401",
+  "file": "requests/auth.py",
+  "branch": "ai-refactoring/httpdigestauth-handle-401",
+  "llm_rank": 2,
+  "priority": "HIGH",
+  "recommendation": "Extract the logic for handling 401 authentication into a separate function.",
+  "before": {
+    "complexity_target": 5,
+    "ruff_findings": 4,
+    "duplicate_lines": 18
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "explanation": "The refactoring involves extracting the logic for handling 401 authentication into a separate function called `handle_401_digest_auth`. This function has a lower cyclomatic complexity than the original function, making it easier to maintain and understand. Additionally, the extracted function has a more descriptive name, which makes it easier to identify its purpose and maintain its readability.",
+      "error": "New helpers must be private and must not collide with existing definitions"
+    },
+    {
+      "attempt": 2,
+      "error": "LLM error: Ollama local LLM request failed (APITimeoutError: Request timed out.). Check that Ollama is running and model 'codellama:latest' is available."
+    }
+  ],
+  "success": false,
+  "commit": "72eccc8dd8b7c272e520f22b0256386c80864e94"
+}

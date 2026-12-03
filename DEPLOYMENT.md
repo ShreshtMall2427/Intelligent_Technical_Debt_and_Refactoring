@@ -29,10 +29,10 @@ docker compose up --build -d
 docker compose ps
 ```
 
-Open http://127.0.0.1:8501. The image includes the dataset, saved evidence,
-snapshot source, and dashboard. Viewing it requires no API key or API credits.
-Reviewers can use http://127.0.0.1:8501/?review=1 for the dedicated blind form.
-Reviewer files persist in `evaluation/expert_rankings` on the host.
+Open http://127.0.0.1:8080/requests_dashboard.html. The image serves the generated
+`reports/` folder (dashboard, evaluation report, saved evidence) with Python's built-in
+web server; viewing it requires no API key or API credits. Rebuild the image after
+`python run_dashboard.py` to publish new results.
 
 ```powershell
 docker compose logs --tail=100 dashboard
@@ -48,7 +48,6 @@ backup policy, load testing and an operational security review.
 ## Local fallback
 
 ```powershell
-python -m pip install -r requirements-dashboard.txt
 .\start-demo.ps1
 ```
 
@@ -83,7 +82,9 @@ the dataset inside that environment for new refactoring experiments.
 
 ## Human evaluation and refresh
 
-Have two or three developers independently rate the sample in the blind form.
+Have two or three developers independently rate the sample in the dashboard's
+*Expert review* tab, then save each rater's copied JSON as
+`evaluation/expert_rankings/<rater>.json`.
 Do not show them algorithm rankings first. No generated or fabricated ratings
 should be treated as human evidence. After collecting actual ratings:
 

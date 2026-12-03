@@ -1,0 +1,27 @@
+{
+  "id": "requests/models.py::PreparedRequest.prepare_body",
+  "function": "PreparedRequest.prepare_body",
+  "file": "requests/models.py",
+  "branch": "ai-refactoring/preparedrequest-prepare-body",
+  "llm_rank": 5,
+  "priority": "HIGH",
+  "recommendation": "Extract the file upload logic into a separate function to reduce technical debt.",
+  "before": {
+    "complexity_target": 17,
+    "ruff_findings": 6,
+    "duplicate_lines": 36
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "explanation": "The refactoring involves extracting the file upload logic into a separate function, `prepare_file_upload`, to reduce technical debt. The function takes the same parameters as `prepare_body` and returns the prepared body data. If the function returns a non-empty value, it sets the `Content-Type` and `Content-Length` headers and sets the `body` attribute of the `PreparedRequest` object. If the function returns an empty value, it sets the `body` attribute to the result of calling `_encode_params` with the `data` parameter. The `prepare_file_upload` function also checks if the `files` parameter is not empty and returns the result of calling `_encode_files` with the `files` and `data` parameters if it is not empty. The `prepare_body` function now calls the `prepare_file_upload` function and sets the `body` attribute of the `PreparedRequest` object to the result of the function.",
+      "error": "New helpers must be private and must not collide with existing definitions"
+    },
+    {
+      "attempt": 2,
+      "error": "LLM error: Ollama local LLM request failed (APITimeoutError: Request timed out.). Check that Ollama is running and model 'codellama:latest' is available."
+    }
+  ],
+  "success": false,
+  "commit": "72eccc8dd8b7c272e520f22b0256386c80864e94"
+}

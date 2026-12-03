@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: techdebt-live
+  namespace: techdebt
+  labels:
+    app.kubernetes.io/name: techdebt-live
+    app.kubernetes.io/component: analyzer
+spec:
+  # Single replica: live/server.py holds an in-memory job registry and global analysis lock,
+  # and shares a ReadWriteOnce PVC for LLM/embedding caches.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: techdebt-live
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: techdebt-live
+        app.kubernetes.io/component: analyzer
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: live
+          image: techdebt-live:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - "python"
+            - "run_live.py"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8600"
+            - "--no-browser"
+          ports:
+            - name: http
+              containerPort: 8600
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: techdebt-config
+            - secretRef:
+                name: techdebt-secrets
+                optional: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /api/config
+              port: http
+            failureThreshold: 12
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /api/config
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 4
+          livenessProbe:
+            httpGet:
+              path: /api/config
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 4
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1500m"
+              memory: "2Gi"
+          volumeMounts:
+            - name: cache-vol
+              mountPath: /app/data/llm_cache
+              subPath: llm_cache
+            - name: cache-vol
+              mountPath: /home/app/.cache
+              subPath: hf_cache
+            - name: live-workdir
+              mountPath: /app/targets/live
+            - name: tmp-vol
+              mountPath: /tmp
+      volumes:
+        - name: cache-vol
+          persistentVolumeClaim:
+            claimName: techdebt-cache-pvc
+        - name: live-workdir
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp-vol
+          emptyDir: {}

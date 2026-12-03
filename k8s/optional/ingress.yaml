@@ -1,0 +1,31 @@
+# Optional Ingress (requires an Ingress controller such as ingress-nginx).
+# Apply separately if needed:
+#   kubectl apply -f k8s/optional/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: techdebt-ingress
+  namespace: techdebt
+  annotations:
+    # Disable proxy buffering for Server-Sent Events (/api/jobs/<id>/events)
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+spec:
+  rules:
+    - host: techdebt.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: techdebt-live
+                port:
+                  number: 80
+          - path: /requests_dashboard.html
+            pathType: Exact
+            backend:
+              service:
+                name: techdebt-dashboard
+                port:
+                  number: 80

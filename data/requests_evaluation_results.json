@@ -1,61 +1,241 @@
 {
-  "generated": "2026-10-07T17:20:43+00:00",
+  "generated": "2026-12-01T13:51:30+00:00",
   "methods": [
     "static_score",
     "complexity",
-    "context_heuristic"
+    "context_heuristic",
+    "context_no_history",
+    "llm"
   ],
   "excluded_experiments": [
-    "llm_rankings: 0/84 successful items; excluded from full-dataset comparison",
-    "llm_rankings_nocontext: 0/84 successful items; excluded from full-dataset comparison"
+    "llm_rankings: 72/84 successful items (12 errors); using partial results",
+    "llm_rankings_nocontext: no successful items; excluded"
   ],
+  "llm_model": "ollama/smollm2:1.7b",
   "defects": {
-    "n_items": 84,
-    "n_positive": 7,
+    "n_items": 72,
+    "n_positive": 5,
     "methods": {
       "static_score": {
-        "spearman_vs_fix_commits": 0.3331,
-        "spearman_vs_change_commits": 0.4231,
-        "auc_future_defect": 0.8516,
-        "ndcg@10_fix_commits": 0.4724,
-        "ndcg@10_change_commits": 0.6729,
-        "precision@5": 0.4,
-        "precision@10": 0.4,
-        "precision@20": 0.3,
+        "spearman_vs_fix_commits": 0.2778,
+        "spearman_vs_change_commits": 0.3888,
+        "auc_future_defect": 0.8179,
+        "ndcg@10_fix_commits": 0.4684,
+        "ndcg@10_change_commits": 0.5462,
+        "precision@5": 0.2,
+        "precision@10": 0.3,
+        "precision@20": 0.2,
         "spearman_vs_change_commits_ci95": [
-          0.216,
-          0.6057
+          0.1479,
+          0.5882
+        ],
+        "auc_future_defect_ci95": [
+          0.5731,
+          0.9776
+        ],
+        "ndcg@10_fix_commits_ci95": [
+          0.0,
+          0.7665
+        ],
+        "precision@5_ci95": [
+          0.0,
+          0.8
+        ],
+        "precision@10_ci95": [
+          0.0,
+          0.6
+        ],
+        "precision@20_ci95": [
+          0.05,
+          0.35
         ]
       },
       "complexity": {
-        "spearman_vs_fix_commits": 0.3293,
-        "spearman_vs_change_commits": 0.5199,
-        "auc_future_defect": 0.8432,
-        "ndcg@10_fix_commits": 0.5276,
-        "ndcg@10_change_commits": 0.7438,
-        "precision@5": 0.6,
-        "precision@10": 0.4,
-        "precision@20": 0.25,
+        "spearman_vs_fix_commits": 0.2755,
+        "spearman_vs_change_commits": 0.5041,
+        "auc_future_defect": 0.8104,
+        "ndcg@10_fix_commits": 0.6107,
+        "ndcg@10_change_commits": 0.6158,
+        "precision@5": 0.4,
+        "precision@10": 0.3,
+        "precision@20": 0.15,
         "spearman_vs_change_commits_ci95": [
-          0.3411,
-          0.662
+          0.2982,
+          0.6537
+        ],
+        "auc_future_defect_ci95": [
+          0.5884,
+          0.9821
+        ],
+        "ndcg@10_fix_commits_ci95": [
+          0.0,
+          0.9502
+        ],
+        "precision@5_ci95": [
+          0.0,
+          0.8
+        ],
+        "precision@10_ci95": [
+          0.0,
+          0.6
+        ],
+        "precision@20_ci95": [
+          0.0,
+          0.35
         ]
       },
       "context_heuristic": {
-        "spearman_vs_fix_commits": 0.3804,
-        "spearman_vs_change_commits": 0.4119,
-        "auc_future_defect": 0.8961,
-        "ndcg@10_fix_commits": 0.5463,
-        "ndcg@10_change_commits": 0.5122,
+        "spearman_vs_fix_commits": 0.3651,
+        "spearman_vs_change_commits": 0.4144,
+        "auc_future_defect": 0.9134,
+        "ndcg@10_fix_commits": 0.6668,
+        "ndcg@10_change_commits": 0.5491,
         "precision@5": 0.6,
         "precision@10": 0.3,
-        "precision@20": 0.3,
+        "precision@20": 0.25,
         "spearman_vs_change_commits_ci95": [
-          0.2226,
-          0.5745
+          0.203,
+          0.5995
+        ],
+        "auc_future_defect_ci95": [
+          0.7941,
+          1.0
+        ],
+        "ndcg@10_fix_commits_ci95": [
+          0.0,
+          1.0
+        ],
+        "precision@5_ci95": [
+          0.0,
+          1.0
+        ],
+        "precision@10_ci95": [
+          0.0,
+          0.7
+        ],
+        "precision@20_ci95": [
+          0.05,
+          0.4
+        ]
+      },
+      "context_no_history": {
+        "spearman_vs_fix_commits": 0.3293,
+        "spearman_vs_change_commits": 0.3772,
+        "auc_future_defect": 0.8716,
+        "ndcg@10_fix_commits": 0.4008,
+        "ndcg@10_change_commits": 0.3006,
+        "precision@5": 0.4,
+        "precision@10": 0.2,
+        "precision@20": 0.2,
+        "spearman_vs_change_commits_ci95": [
+          0.1728,
+          0.5542
+        ],
+        "auc_future_defect_ci95": [
+          0.7571,
+          0.971
+        ],
+        "ndcg@10_fix_commits_ci95": [
+          0.0,
+          0.8469
+        ],
+        "precision@5_ci95": [
+          0.0,
+          0.8
+        ],
+        "precision@10_ci95": [
+          0.0,
+          0.5
+        ],
+        "precision@20_ci95": [
+          0.05,
+          0.4
+        ]
+      },
+      "llm": {
+        "spearman_vs_fix_commits": -0.0005,
+        "spearman_vs_change_commits": 0.1058,
+        "auc_future_defect": 0.5,
+        "ndcg@10_fix_commits": 0.0762,
+        "ndcg@10_change_commits": 0.2214,
+        "precision@5": 0.2,
+        "precision@10": 0.1,
+        "precision@20": 0.05,
+        "spearman_vs_change_commits_ci95": [
+          -0.1295,
+          0.3315
+        ],
+        "auc_future_defect_ci95": [
+          0.1985,
+          0.7826
+        ],
+        "ndcg@10_fix_commits_ci95": [
+          0.0,
+          0.2893
+        ],
+        "precision@5_ci95": [
+          0.0,
+          0.4
+        ],
+        "precision@10_ci95": [
+          0.0,
+          0.3
+        ],
+        "precision@20_ci95": [
+          0.0,
+          0.2
         ]
       }
     }
   },
-  "paired": []
+  "paired": [
+    {
+      "comparison": "llm vs static_score",
+      "truth": "changes",
+      "delta_spearman": -0.283,
+      "ci95": [
+        -0.5704,
+        0.0082
+      ],
+      "n_items": 72,
+      "inference": "Exploratory paired item bootstrap; unadjusted for multiple comparisons.",
+      "significant": false
+    },
+    {
+      "comparison": "llm vs complexity",
+      "truth": "changes",
+      "delta_spearman": -0.3983,
+      "ci95": [
+        -0.6607,
+        -0.1037
+      ],
+      "n_items": 72,
+      "inference": "Exploratory paired item bootstrap; unadjusted for multiple comparisons.",
+      "significant": true
+    },
+    {
+      "comparison": "llm vs context_heuristic",
+      "truth": "changes",
+      "delta_spearman": -0.3086,
+      "ci95": [
+        -0.5669,
+        -0.0381
+      ],
+      "n_items": 72,
+      "inference": "Exploratory paired item bootstrap; unadjusted for multiple comparisons.",
+      "significant": true
+    },
+    {
+      "comparison": "context_heuristic vs context_no_history",
+      "truth": "changes",
+      "delta_spearman": 0.0497,
+      "ci95": [
+        -0.1622,
+        0.2599
+      ],
+      "n_items": 84,
+      "inference": "Exploratory paired item bootstrap; unadjusted for multiple comparisons.",
+      "significant": false
+    }
+  ]
 }
